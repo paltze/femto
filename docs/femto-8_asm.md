@@ -275,9 +275,9 @@ Registers R0-R5 are caller saved, while registers R6-R10 are callee saved
 
 ### Arguments and return values
 
-All arguments and return values are transferred through the stack. The caller pushes the arguments on the stack, and allocates any space necessary for return values before calling a function.
+Registers R0-R5 and the stack may be used to pass arguments and return values. When arguments or return values are passed on the stack, the caller is responsible for pushing the arguments and allocating sufficient space for return values before invoking the function.
 
-If any multi-byte data is to be transferred, it is preferred that all space be allocated on the stack beforehand, then offsets to the allocated spaces be pushed on as arguments
+If multi-byte data is to be passed, the caller should allocate the required space on the stack before the function call and pass frame-pointer-relative offsets to the allocated regions as arguments.
 
 ## Appendix A
 
@@ -309,7 +309,7 @@ Mnemonic            | Notes
 `PUSH Rs`           | Pushes `Rs` onto the stack
 `POP Rd`            | Pops the top of the stack into `Rd`
 `PUSHI imm`         | Pushes 8-bit `imm` value onto the stack
-`MOV Rd Rs`         | `Rd <- Rs`
+`MOV Rd, Rs`        | `Rd <- Rs`
 `INC Rd`            | `Rd <- Rd + 1`
 `DEC Rd`            | `Rd <- Rd - 1`
 `CLR Rd`            | `Rd <- 0`

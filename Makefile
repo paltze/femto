@@ -1,5 +1,5 @@
 CC := gcc
-CFLAGS := -Wall -Wextra
+CFLAGS := -Wall -Wextra -O3 -march=native
 
 SRC_DIR := src
 BIN_DIR := bin

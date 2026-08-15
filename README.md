@@ -19,7 +19,7 @@ Following command to execute a Femto-8 Hex binary, as defined in docs:
 femto path/to/binary.hex
 ``` 
 
-Optional `-f` flag to print the frequency analysis of the instructions executed
+Dumps the values of all registers at the end of program execution
 
 ### `femtoasm`
 

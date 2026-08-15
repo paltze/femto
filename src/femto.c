@@ -1,7 +1,6 @@
 #include <stdio.h>
-#include <stdlib.h>
 #include <stdint.h>
-#include <string.h>
+#include <stdlib.h>
 
 #define u16 uint16_t
 #define u8 uint8_t
@@ -13,14 +12,16 @@
 #define ZERO_FLAG 0x01
 #define CARRY_FLAG 0x02
 
-typedef struct {
-    u8 r[16];
-    u16 sp, fp, pc;
-    u8 mem[65536];
-    uint64_t freq[16];
-} CPU;
+#define fetch_macro                             \
+    instr = comb(mem[pc + 1], mem[pc]);         \
+    opcode = instr >> 12;                       \
+    r1 = (instr >> 8) & 0xF;                    \
+    r2 = (instr >> 4) & 0xF;                    \
+    r3 = instr & 0xF;                           \
+    imm = instr & 0xFF;                         \
+    pc += 2;
 
-int load_from_hex(CPU* cpu, const char* path) {
+int load_from_hex(const char* path, u8 *mem) {
     FILE* fp = fopen(path, "r");
 
     char line[8];
@@ -30,190 +31,21 @@ int load_from_hex(CPU* cpu, const char* path) {
         u16 instr;
         sscanf(line, "%hx", &instr);
 
-        cpu->mem[n++] = lo(instr);
-        cpu->mem[n++] = hi(instr);
+        mem[n++] = lo(instr);
+        mem[n++] = hi(instr);
     }
 
     fclose(fp);
 
-    cpu->mem[0xFFF0] = lo(n);
-    cpu->mem[0xFFF1] = hi(n);
-
-    cpu->sp = 0xF000;
-
     return n;
 }
 
-void execute(CPU* cpu) {
-    u16 instr = comb(cpu->mem[cpu->pc + 1], cpu->mem[cpu->pc]);
-    u16 opcode = (instr & 0xF000) >> 12;
-
-    cpu->freq[opcode]++;
-
-    cpu->pc += 2;
-
-    if (opcode <= 0x7) {
-        u8 rd_i = (instr & 0x0F00) >> 8;
-        u8 rs_i = (instr & 0x00F0) >> 4;
-
-        u8 *rd = &cpu->r[rd_i];
-        u8 *rs = &cpu->r[rs_i];
-        u8 *rt = &cpu->r[instr & 0x000F];
-
-        if (rd_i == rs_i && rs_i == 14) {
-            if (opcode == 0) cpu->sp += *rt;
-            else if (opcode == 1) cpu->sp -= *rt;
-            return;
-        }
-
-        switch (opcode) {
-            case 0:
-                cpu->r[13] = 0;
-                if ( (u16)(*rs) + (u16)(*rt) > 255 )
-                    cpu->r[13] |= CARRY_FLAG;
-
-                *rd = *rs + *rt;
-
-                if (*rd == 0)
-                    cpu->r[13] |= ZERO_FLAG;
-
-                break;
-            case 1:
-                cpu->r[13] = 0;
-                if ( (*rs) < (*rt) )
-                    cpu->r[13] |= CARRY_FLAG;
-                
-                *rd = *rs - *rt;
-
-                if (*rd == 0)
-                    cpu->r[13] |= ZERO_FLAG;
-
-                break;
-            case 2:
-                *rd = *rs & *rt;
-                break;
-            case 3:
-                *rd = *rs | *rt;
-                break;
-            case 4:
-                *rd = *rs ^ *rt;
-                break;
-            case 5:
-                *rd = ~(*rs);
-                break;
-            case 6:
-                *rd = *rs << *rt;
-                break;
-            case 7:
-                *rd = *rs >> *rt;
-        }
-    }
-    else if (opcode == 0x8) {
-        u8 *rd = &cpu->r[(instr & 0x0F00) >> 8];
-        u8 imm = instr & 0x00FF;
-
-        *rd = imm;
-    }
-    else if (opcode == 0x9 || opcode == 0xA) {
-        u8 rhi_i = (instr & 0x00F0) >> 4;
-
-        u8 *rs = &cpu->r[(instr & 0x0F00) >> 8];
-        u8 *rhi = &cpu->r[rhi_i];
-        u8 *rlo = &cpu->r[instr & 0x000F];
-
-        u16 mem;
-
-        if (rhi_i == 14)
-            mem = cpu->sp + *rlo;
-        else if (rhi_i == 11)
-            mem = cpu->fp + *rlo;
-        else
-            mem = comb(*rhi, *rlo);
-
-        if (opcode == 9)
-            *rs = cpu->mem[mem];
-        else if (opcode == 10)
-            cpu->mem[mem] = *rs;
-
-    }
-    else {
-        u8 *rhi = &cpu->r[(instr & 0x0F00) >> 8];
-        u8 *rlo = &cpu->r[(instr & 0x00F0) >> 4];
-        u8 *rs = &cpu->r[instr & 0x000F];
-
-        u16 label = comb(*rhi, *rlo);
-
-        switch (opcode) {
-            case 0xB:
-                cpu->pc = label;
-                break;
-            case 0xC:
-                if (*rs == 0) cpu->pc = label;
-                break;
-            case 0xD:
-                if (*rs != 0) cpu->pc = label;
-                break;
-            case 0xE:
-                cpu->sp -= 4;
-
-                cpu->mem[cpu->sp] = hi(cpu->pc);
-                cpu->mem[cpu->sp + 1] = lo(cpu->pc);
-                cpu->mem[cpu->sp + 2] = hi(cpu->fp);
-                cpu->mem[cpu->sp + 3] = lo(cpu->fp);
-
-                cpu->fp = cpu->sp + 4;
-
-                cpu->pc = label;
-                break;
-            case 0xF:
-                if (cpu->fp != cpu->sp + 4) {
-                    printf("Improper stack handling detected\n");
-                    exit(0);
-                }
-                cpu->pc = comb(cpu->mem[cpu->sp], cpu->mem[cpu->sp + 1]);
-                cpu->fp = comb(cpu->mem[cpu->sp + 2], cpu->mem[cpu->sp + 3]);
-                cpu->sp += 4;
-                break;
-        }
-    }
-}
-
-void dump_registers(CPU* cpu) {
+void dump_registers(u8 *r, u16 sp, u16 pc) {
     for (int i = 0; i <= 15; i++)
-        printf("R%d: %02hX\n", i, cpu->r[i]);
+        printf("R%d: %02hX\n", i, r[i]);
 
-    printf("SP: %02hX\n", cpu->sp);
-    printf("PC: %02hX\n", cpu->pc);
-}
-
-void frequency(CPU* cpu) {
-    char* table[] = {
-        "ADD",
-        "SUB",
-        "AND",
-        "OR",
-        "XOR",
-        "NOT",
-        "SHL",
-        "SHR",
-        "MOVI",
-        "LOAD",
-        "STORE",
-        "JMP",
-        "JZ",
-        "JNZ",
-        "CALL",
-        "RET"
-    };
-
-    uint64_t sum = 0;
-
-    for (int i = 0; i <= 15; i++)
-        sum += cpu->freq[i];
-
-    printf("\nTotal: %lu\n", sum);
-    for (int i = 0; i <= 15; i++)
-        printf("%s, %lu, %.2Lf%%\n", table[i], cpu->freq[i], (((long double) cpu->freq[i]) * 100) / ((long double) sum));
+    printf("SP: %02hX\n", sp);
+    printf("PC: %02hX\n", pc);
 }
 
 int main(int argc, char* argv[]) {
@@ -222,20 +54,202 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 
-    CPU* cpu = calloc(1, sizeof(CPU));
-    int off = load_from_hex(cpu, argv[1]);
+    u8 r[16] = {0}, mem[65536] = {0};
+    u16 sp = 0xF000, fp = 0xF000, pc = 0;
 
-    while (cpu->pc < off)
-        execute(cpu);
+    int end = load_from_hex(argv[1], mem);
 
-    dump_registers(cpu);
+    static void *dispatch[] = {
+        &&ADD, &&SUB, &&AND, &&OR,
+        &&XOR, &&NOT, &&SHL, &&SHR,
+        &&MOVI,
+        &&LOAD,
+        &&STORE,
+        &&JMP,
+        &&JZ,
+        &&JNZ,
+        &&CALL,
+        &&RET
+    };
 
-    for (int i = 2; i < argc; i++) {
-        if (!strcmp(argv[i], "-f"))
-            frequency(cpu);
+    u16 instr;
+    u8 opcode, r1, r2, r3, imm;
+
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+ADD:
+    if (r1 == 14 && r2 == 14) {
+        sp += r[r3];
+        if (pc >= end) goto done;
+        fetch_macro
+        goto *dispatch[opcode];
     }
 
-    free(cpu);
+    r[13] = 0;
+
+    if ((u16)r[r2] + (u16)r[r3] > 255)
+        r[13] |= CARRY_FLAG;
+
+    r[r1] = r[r2] + r[r3];
+
+    if (r[r1] == 0)
+        r[13] |= ZERO_FLAG;
+
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+SUB:
+    if (r1 == 14 && r2 == 14) {
+        sp -= r[r3];
+        if (pc >= end) goto done;
+        fetch_macro
+        goto *dispatch[opcode];
+    }
+
+    r[13] = 0;
+
+    if (r[r2] < r[r3])
+        r[13] |= CARRY_FLAG;
+
+    r[r1] = r[r2] - r[r3];
+
+    if (r[r1] == 0)
+        r[13] |= ZERO_FLAG;
+
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+AND:
+    r[r1] = r[r2] & r[r3];
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+OR:
+    r[r1] = r[r2] | r[r3];
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+XOR:
+    r[r1] = r[r2] ^ r[r3];
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+NOT:
+    r[r1] = ~r[r2];
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+SHL:
+    r[r1] = r[r2] << r[r3];
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+SHR:
+    r[r1] = r[r2] >> r[r3];
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+MOVI:
+    r[r1] = imm;
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+LOAD: {
+    u16 addr;
+
+    if (r2 == 14)
+        addr = sp + r[r3];
+    else if (r2 == 11)
+        addr = fp + r[r3];
+    else
+        addr = comb(r[r2], r[r3]);
+
+    r[r1] = mem[addr];
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+}
+
+STORE: {
+    u16 addr;
+
+    if (r2 == 14)
+        addr = sp + r[r3];
+    else if (r2 == 11)
+        addr = fp + r[r3];
+    else
+        addr = comb(r[r2], r[r3]);
+
+    mem[addr] = r[r1];
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+}
+
+JMP:
+    pc = comb(r[r1], r[r2]);
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+JZ:
+    if (r[r3] == 0)
+        pc = comb(r[r1], r[r2]);
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+JNZ:
+    if (r[r3] != 0)
+        pc = comb(r[r1], r[r2]);
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+
+CALL: {
+    u16 label = comb(r[r1], r[r2]);
+
+    sp -= 4;
+
+    mem[sp]     = hi(pc);
+    mem[sp + 1] = lo(pc);
+    mem[sp + 2] = hi(fp);
+    mem[sp + 3] = lo(fp);
+
+    fp = sp + 4;
+    pc = label;
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+}
+
+RET: {
+    if (fp != sp + 4) {
+        printf("Improper stack handling detected\n");
+        exit(0);
+    }
+
+    pc = comb(mem[sp], mem[sp + 1]);
+    fp = comb(mem[sp + 2], mem[sp + 3]);
+    sp += 4;
+    if (pc >= end) goto done;
+    fetch_macro
+    goto *dispatch[opcode];
+}
+
+done:
+    dump_registers(r, sp, pc);
 
     return 0;
 }
