@@ -48,6 +48,18 @@ void dump_registers(u8 *r, u16 sp, u16 pc) {
     printf("PC: %02hX\n", pc);
 }
 
+void dump_memory(u8 *mem) {
+    int count = 0;
+
+    for (int i = 0xF001; i <= 0xF400; i++) {
+        printf("%02hX ", mem[i]);
+
+        count = (count + 1) % 32;
+        if (!count)
+            printf("\n");
+    }
+}
+
 int main(int argc, char* argv[]) {
     if (argc <= 1) {
         printf("Please pass a hex file to execute\n");
@@ -250,6 +262,7 @@ RET: {
 
 done:
     dump_registers(r, sp, pc);
+    dump_memory(mem);
 
     return 0;
 }

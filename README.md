@@ -19,6 +19,8 @@ Thereafter:
 
 Alternatively, use `make run ROM="path/to/binary.hex"` to compile and run a debug build directly.
 
+Once the program exits, values of all the registers and memory from `0xF001` to `0xF400` (both inclusive, exactly 1024 bytes) is dumped into `stdout`.
+
 ## Docs
 
 Find detailed docs on the virtual CPU in `docs/`
