@@ -9,32 +9,27 @@ Femto-8 is an 8-bit virtual CPU
 
 ## Usage
 
-Run `make release` to obtain binaries `femto` (the emulator) and `femtoasm` (the assembler). Alternatively, use `make [filename] ARGS='[args]'` to automatically compile and run `src/[filename]`
+Run `make` for a debug build or `make release` for a release build.
 
-### `femto`
-
-Following command to execute a Femto-8 Hex binary, as defined in docs:
+Thereafter:
 
 ```
-femto path/to/binary.hex
-``` 
-
-Dumps the values of all registers at the end of program execution
-
-### `femtoasm`
-
-Following command to assemble a Femto-8 ASM program to a Femto-8 Hex binary:
-
+./bin/femto path/to/binary.hex
 ```
-femtoasm path/to/assembly.asm path/to/binary.hex
-```
+
+Alternatively, use `make run ROM="path/to/binary.hex"` to compile and run a debug build directly.
+
 ## Docs
 
-Find detailed docs on the virtual CPU and Femto-8 ASM and its assembler in `docs/`
+Find detailed docs on the virtual CPU in `docs/`
 
 ## Examples
 
-The `program/` directory contains some example Femto-8 ASM programs
+The `example/` directory contains some Femto-8 ASM files, and their compiled binaries, compiled with [Femto-8 Assembler](#c-compiler-and-assembler)
+
+## C compiler and Assembler
+
+Check out the assembler, and ongoing C compiler efforts at [paltze/femtocc](https://github.com/paltze/femtocc)
 
 ## License
 
